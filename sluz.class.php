@@ -530,6 +530,33 @@ class sluz {
 		return $html;
 	}
 
+	// True for absolute paths on Unix and Windows, plus stream wrappers.
+	// Unix: '/...'. Windows (after normalizing '\' to '/'): 'C:...',
+	// rooted '\foo' (-> '/foo'), and UNC '\\srv\...' (-> '//srv/...').
+	// Wrappers ('phar://', 'php://', ...) are absolute — they must never
+	// get a base-dir prefix. 'C:foo' (drive-relative) is treated as
+	// absolute (fail closed), matching the include containment check.
+	private function is_absolute_path($path) {
+		if (!is_string($path) || $path === '') {
+			return false;
+		}
+
+		$norm = str_replace('\\', '/', $path);
+		if (str_starts_with($norm, '/')) {
+			return true;
+		}
+
+		if (preg_match('/^[A-Za-z]:/', $norm)) {
+			return true;
+		}
+
+		if (preg_match('#^[a-zA-Z][a-zA-Z0-9+.-]*://#', $path)) {
+			return true;
+		}
+
+		return false;
+	}
+
 	// Load the template file into a string
 	private function get_tpl_content($tpl_file) {
 		// The SLUZ_INLINE marker selects the __halt_compiler() section of the PHP file
@@ -547,8 +574,7 @@ class sluz {
 		$tf = $this->tpl_file = $tpl_file;
 		$str = "";
 
-		// Right now this only works on Linux. May need to updated to work on Windows
-		$is_absolute = is_string($tf) && str_starts_with($tf, '/');
+		$is_absolute = $this->is_absolute_path($tf);
 
 		// If we know the PHP file dir, and it's not an absolute path we prepend it
 		if ($this->php_file_dir && !$is_absolute) {
@@ -1337,9 +1363,8 @@ class sluz {
 		// also cover nonexistent paths, so {include file='/etc/bogus'}
 		// reports "not allowed" rather than "unable to load".
 		$norm = str_replace('\\', '/', $raw_name);
-
-		// Absolute: leading '/' (also UNC '//server/...'), or a 'C:' drive.
-		if (str_starts_with($norm, '/') || preg_match('/^[A-Za-z]:/', $norm)) {
+		// Absolute means Unix '/', Windows drive/UNC, or a stream wrapper.
+		if ($this->is_absolute_path($raw_name)) {
 			return 52893;
 		}
 
@@ -1381,7 +1406,7 @@ class sluz {
 		// relative names resolve against it (and must stay inside it).
 		// Without one, resolution is unchanged — the calling script's dir
 		// in simple mode, CWD otherwise.
-		$is_abs = preg_match('~^(?:/|[A-Za-z]:)~', str_replace('\\', '/', $raw_name));
+		$is_abs = $this->is_absolute_path($raw_name);
 
 		if ($this->template_root !== null && !$is_abs) {
 			$inc_tpl = $this->template_root . "/$inc_tpl";
