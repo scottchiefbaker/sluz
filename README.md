@@ -83,7 +83,10 @@ With the above, all template tags use `[` and `]`:
 ```
 
 **Constraints:** Both delimiters must be single characters and must
-not be the same character.
+not be the same character. Alphanumeric characters, `_`, whitespace,
+and characters that are Sluz syntax themselves (`*`, `$`, quotes,
+backslash, `/`, `|`, `:`, parentheses) are rejected with an
+`InvalidArgumentException`.
 
 ## 🔒 Security
 

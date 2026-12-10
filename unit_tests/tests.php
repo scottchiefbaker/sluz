@@ -882,8 +882,18 @@ $sluz->set_delimiters('{', '}');
 
 sluz_test('{$first}', 'Scott', 'AltDelim #11 - Default delimiters restored');
 
-// set_delimiters() must reject invalid arguments (throws, not error_out)
-$delim_cases = [['ab', '}'], ['{', '{']];
+// set_delimiters() must reject invalid arguments (throws, not error_out).
+// Unsafe characters: alphanumeric/'_' (matched in prose by the scanner),
+// whitespace/control (every word boundary is a block edge), and reserved
+// sluz syntax ('*' comments, '$' variables, quotes/backslash literals,
+// '/' close tags, '|' and ':' modifier separators, parentheses).
+$delim_cases = [
+	['ab', '}'], ['{', '{'],          // pre-existing: multi-char, identical
+	['a', 'b'], ['1', '}'], ['_', '}'], [' ', '}'], ["\t", '}'],
+	['$', '}'], ['{', '$'], ['*', '}'], ['{', '*'],
+	['/', '}'], ['{', '/'], ["'", '}'], ['{', '"'], ['\\', '}'],
+	['{', '|'], ['{', ':'], ['(', ')'],
+];
 $delim_idx = 11; // AltDelim #11 was the last named test above
 foreach ($delim_cases as $args) {
 	$delim_idx++;
@@ -908,6 +918,63 @@ foreach ($delim_cases as $args) {
 	}
 	// Delimiters are unchanged on throw, so '{'/'}' remains active here.
 }
+
+// Non-string arguments must also throw InvalidArgumentException (not a
+// TypeError, and not a strlen(null) deprecation — the suite's global
+// error handler would record that as a diagnostic failure).
+$delim_type_cases = [
+	[null, '}', 'null left'], ['{', null, 'null right'],
+	[1, 2, 'ints'], [[], '}', 'array left'],
+];
+foreach ($delim_type_cases as [$dl, $dr, $dlabel]) {
+	$delim_idx++;
+	$dname = "AltDelim #$delim_idx - set_delimiters rejects $dlabel";
+	if (!empty($filter) && !preg_match("/$filter/i", $dname)) { continue; }
+	try {
+		$sluz->set_delimiters($dl, $dr);
+		$ok = false;
+	} catch (\InvalidArgumentException $e) {
+		$ok = true;
+	}
+	$lead = "Test '$dname' ";
+	$pad  = str_repeat(" ", 80 - (strlen($lead)));
+	if ($ok) {
+		$pass_count++;
+		$test_output[] = [$dname, 0];
+		if ($is_cli && !$simple) { print "$lead $pad$ok_str\n"; }
+	} else {
+		$fail_count++;
+		$test_output[] = [$dname, "expected InvalidArgumentException"];
+		if ($is_cli) { print "$lead $pad$fail_str\n"; }
+	}
+}
+
+// set_delimiters() returns $this so calls can be chained like the other setters
+$delim_idx++;
+$dname = "AltDelim #$delim_idx - set_delimiters returns \$this for chaining";
+if (empty($filter) || preg_match("/$filter/i", $dname)) {
+	$chain_sluz = new sluz;
+	$chain_sluz->in_unit_test = true;
+	$chain_sluz->assign('first', 'Scott');
+	$ret        = $chain_sluz->set_delimiters('[', ']');
+	$chain_ok   = ($ret === $chain_sluz)
+		&& $chain_sluz->set_delimiters('{', '}')->parse_string('{$first}') === 'Scott';
+	$lead = "Test '$dname' ";
+	$pad  = str_repeat(" ", 80 - (strlen($lead)));
+	if ($chain_ok) {
+		$pass_count++;
+		$test_output[] = [$dname, 0];
+		if ($is_cli && !$simple) { print "$lead $pad$ok_str\n"; }
+	} else {
+		$fail_count++;
+		$test_output[] = [$dname, "expected set_delimiters() to return the same instance and render"];
+		if ($is_cli) { print "$lead $pad$fail_str\n"; }
+	}
+}
+
+// All the rejected calls above must have left the default '{'/'}' delimiters in place
+$delim_idx++;
+sluz_test('{$first}', 'Scott', "AltDelim #$delim_idx - Delimiters unchanged after rejected calls");
 
 //////////////////////////////////////////////////////////////////////////////////////////
 

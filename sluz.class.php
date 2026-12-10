@@ -1742,11 +1742,34 @@ class sluz {
 		return $this;
 	}
 
+	// True for a single-character string that is neither ordinary text
+	// (alphanumeric, '_', whitespace/control) nor sluz syntax (*, $,
+	// quotes, backslash, /, |, :, parens) — the get_blocks() scanner
+	// would otherwise match them in prose or inside valid constructs.
+	private function is_valid_delimiter($d) {
+		// is_string first: strlen(null) is deprecated and strlen([]) is a
+		// TypeError, neither of which we want escaping from here.
+		if (!is_string($d) || strlen($d) !== 1) {
+			return false;
+		}
+
+		if (ctype_alnum($d) || $d === '_' || ctype_space($d) || ctype_cntrl($d) || str_contains('*$/\'"\\|:()', $d)) {
+			return false;
+		}
+
+		return true;
+	}
+
 	// Set alternate single-character delimiters (default is { / })
 	// Comment delimiters are derived: left_delim + '*' and '*' + right_delim
+	//
+	// Validation runs before any state changes, so a rejected call leaves
+	// the current delimiters (and their parsed-block cache) untouched.
 	public function set_delimiters($left, $right) {
-		if (strlen($left) !== 1 || strlen($right) !== 1) {
-			throw new \InvalidArgumentException("Delimiters must be single characters");
+		if (!$this->is_valid_delimiter($left) || !$this->is_valid_delimiter($right)) {
+			throw new \InvalidArgumentException(
+				"Delimiters must be single characters that are not alphanumeric, whitespace, or reserved sluz syntax characters (*, \$, quotes, backslash, /, |, :, parentheses)"
+			);
 		}
 
 		if ($left === $right) {
@@ -1758,6 +1781,8 @@ class sluz {
 		$this->block_cache = []; // Parsed block boundaries depend on the delimiters.
 
 		$this->rebuild_delim_cache();
+
+		return $this;
 	}
 }
 
