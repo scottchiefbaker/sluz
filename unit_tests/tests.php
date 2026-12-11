@@ -882,8 +882,31 @@ $sluz->set_delimiters('{', '}');
 
 sluz_test('{$first}', 'Scott', 'AltDelim #11 - Default delimiters restored');
 
+//////////////////////////////////////////////////////////////////////////////////////////
+// Multi-character delimiter tests (<< / >>)
+//////////////////////////////////////////////////////////////////////////////////////////
+
+$sluz->set_delimiters('<<', '>>');
+
+sluz_test('<<$first>>'                                  , 'Scott'       , 'MultiDelim #1 - Basic variable');
+sluz_test('<<$animal|strtoupper>>'                      , 'KITTEN'      , 'MultiDelim #2 - Modifier');
+sluz_test('<<if $debug>>DEBUG<</if>>'                   , 'DEBUG'       , 'MultiDelim #3 - If block');
+sluz_test('<<if !$debug>>NOPE<<elseif $debug>>YES<<else>>NO<</if>>', 'YES', 'MultiDelim #4 - If/elseif/else');
+sluz_test('<<foreach $array as $i>><<$i>><</foreach>>'  , 'onetwothree' , 'MultiDelim #5 - Foreach');
+sluz_test('<<* comment *>>'                             , ''            , 'MultiDelim #6 - Comment');
+sluz_test('<<literal>>{$first}<</literal>>'             , '{$first}'    , 'MultiDelim #7 - Literal');
+sluz_test(['<<$a>><<$b>><<$c>>']                        , 3             , 'MultiDelim #8 - Block counting');
+sluz_test('<<$first>><<$first>>'                        , 'ScottScott'  , 'MultiDelim #9 - Adjacent blocks');
+sluz_test('1 < 2 { x } <<$first>>'                      , '1 < 2 { x } Scott', 'MultiDelim #10 - Single-char text is not a delimiter');
+sluz_test('<<$first'                                    , 'ERROR-45821' , 'MultiDelim #11 - Unclosed tag');
+
+// Restore default delimiters
+$sluz->set_delimiters('{', '}');
+
+sluz_test('{$first}', 'Scott', 'MultiDelim #12 - Default delimiters restored');
+
 // set_delimiters() must reject invalid arguments (throws, not error_out)
-$delim_cases = [['ab', '}'], ['{', '{']];
+$delim_cases = [['', '}'], ['{', '{']];
 $delim_idx = 11; // AltDelim #11 was the last named test above
 foreach ($delim_cases as $args) {
 	$delim_idx++;

@@ -155,6 +155,8 @@ class sluz {
 		$slen   = strlen($str);
 		$ld     = $this->left_delim;
 		$rd     = $this->right_delim;
+		$ldlen  = strlen($ld);
+		$rdlen  = strlen($rd);
 
 		$name_len_if      = strlen($this->if_tag);
 		$name_len_foreach = strlen($this->foreach_tag);
@@ -166,9 +168,17 @@ class sluz {
 		if ($z === false) { $z = $slen; }
 
 		for ($i = $z; $i < $slen; $i++) {
-			$char      = $str[$i];
-			$is_open   = $char === $ld;
-			$is_closed = $char === $rd;
+			if ($ldlen === 1) {
+				$is_open = $str[$i] === $ld;
+			} else {
+				$is_open = substr_compare($str, $ld, $i, $ldlen) === 0;
+			}
+
+			if ($rdlen === 1) {
+				$is_closed = $str[$i] === $rd;
+			} else {
+				$is_closed = substr_compare($str, $rd, $i, $rdlen) === 0;
+			}
 
 			// If it's not an opening or closing tag we jump ahead to the next delim
 			if (!$is_open && !$is_closed) {
@@ -198,8 +208,8 @@ class sluz {
 				}
 
 				$next_c = '';
-				if ($i + 1 < $slen) {
-					$next_c = $str[$i + 1];
+				if ($i + $ldlen < $slen) {
+					$next_c = $str[$i + $ldlen];
 				}
 
 				// If the { is surrounded by whitespace it's not a block.
@@ -229,7 +239,7 @@ class sluz {
 				}
 			// If it's a "}" it's a closing block that starts at $start
 			} elseif ($is_closed) {
-				$len   = $i - $start + 1;
+				$len   = $i + $rdlen - $start;
 				$block = substr($str, $start, $len);
 
 				// If this block is an opening function tag ({if}, {foreach}, {literal}),
@@ -259,13 +269,13 @@ class sluz {
 					$close_count = 0;
 
 					// Position after the opening tag's closing } — start scanning from here
-					$last_pos = $i + 1;
+					$last_pos = $i + $rdlen;
 
 					// Jump directly to each } instead of walking character-by-character.
 					// Between consecutive } characters, count open and close tags in that
 					// segment using substr_count with offset/length. Accumulating incrementally
 					// avoids rescanning the entire block on every }.
-					$j                   = $i + 1;
+					$j                   = $i + $rdlen;
 					$found_close         = false;
 					$first_literal_close = null; // For nested {literal} blocks
 
@@ -276,21 +286,21 @@ class sluz {
 						// Preserve the first literal close as a fallback when its payload
 						// contains raw {literal} text without a matching nested close.
 						if ($m === 'literal' && $first_literal_close === null) {
-							$tag_end = substr($str, $j - strlen($close_tag) + 1, strlen($close_tag));
+							$tag_end = substr($str, $j + $rdlen - strlen($close_tag), strlen($close_tag));
 							if ($tag_end === $close_tag) {
 								$first_literal_close = $j;
 							}
 						}
 
-						$seg_len      = $j - $last_pos + 1;
+						$seg_len      = $j + $rdlen - $last_pos;
 						$open_count  += substr_count($str, $open_tag_str, $last_pos, $seg_len);
 						$close_count += substr_count($str, $close_tag, $last_pos, $seg_len);
-						$last_pos     = $j + 1;
+						$last_pos     = $j + $rdlen;
 
 						// When open and close counts match, verify this } ends the correct
 						// close tag (not a coincidental } inside another construct)
 						if ($open_count === $close_count) {
-							$tmp = substr($str, $start, $j - $start + 1);
+							$tmp = substr($str, $start, $j + $rdlen - $start);
 							if (str_ends_with($tmp, $close_tag)) {
 								$block       = $tmp;
 								$found_close = true;
@@ -298,7 +308,7 @@ class sluz {
 							}
 						}
 
-						$j++;
+						$j += $rdlen;
 					}
 
 					// No matching close tag was found, so this is an unclosed
@@ -515,7 +525,7 @@ class sluz {
 
 		foreach ($blocks as $x) {
 			$block      = $x[0];
-			$first_char = ($block[0] ?? "") === $this->left_delim;
+			$first_char = str_starts_with($block, $this->left_delim);
 
 			// If the first char is a { it's something we need to process
 			if ($first_char) {
@@ -1632,7 +1642,7 @@ class sluz {
 				return false;
 			}
 
-			$substr = substr($haystack, 0, $pos + 2);
+			$substr = substr($haystack, 0, $pos + $close_len);
 
 			// If we find the end delimiter and the open/closed tag count is the same
 			$open_count  = substr_count($substr, $open_tag);
@@ -1675,6 +1685,13 @@ class sluz {
 		$ldre = $this->dlre_cached;
 		$rdre = $this->drre_cached;
 
+		// Matches one or more chars that do not begin the right delimiter
+		if (strlen($rd) === 1) {
+			$rd_run = '[^' . $rdre . ']';
+		} else {
+			$rd_run = '(?:(?!' . $rdre . ')[\s\S])';
+		}
+
 		$this->if_tag        = $ld . 'if';
 		$this->foreach_tag   = $ld . 'foreach';
 		$this->literal_tag   = $ld . 'literal';
@@ -1692,12 +1709,12 @@ class sluz {
 		$this->literal_pattern   = '/^'  . $ldre . 'literal' . $rdre . '(.+)' . $ldre . '\/literal' . $rdre . '$/s';
 		$this->catchall_pattern  = '/^'  . $ldre . '(.+)' . $rdre . '$/s';
 		$this->if_simple_pattern = '/'   . $ldre . 'if (.+?)' . $rdre . '(.+)' . $ldre . '\/if' . $rdre . '/s';
-		$this->tokens_pattern    = '/('  . $ldre . '[^' . $rdre . ']+' . $rdre . ')/';
+		$this->tokens_pattern    = '/('  . $ldre . $rd_run . '+' . $rdre . ')/';
 		$this->newline_pattern   = '/\n' . $ldre . '\/\w+' . $rdre . '$/s';
 
 		// An {if} block with no content at all, e.g. {if $x}{/if} or
 		// {if $x}{else}{/if}. The tags are adjacent so there is no payload.
-		$this->empty_if_pattern  = '/^' . $ldre . 'if [^' . $rdre . ']*' . $rdre . '(' . $ldre . 'else' . $rdre . '|' . $ldre . 'elseif [^' . $rdre . ']*' . $rdre . ')*' . $ldre . '\/if' . $rdre . '$/s';
+		$this->empty_if_pattern  = '/^' . $ldre . 'if ' . $rd_run . '*' . $rdre . '(' . $ldre . 'else' . $rdre . '|' . $ldre . 'elseif ' . $rd_run . '*' . $rdre . ')*' . $ldre . '\/if' . $rdre . '$/s';
 	}
 
 	// Enable/disable auto-escaping of HTML in variable output
@@ -1742,11 +1759,12 @@ class sluz {
 		return $this;
 	}
 
-	// Set alternate single-character delimiters (default is { / })
+	// Set alternate delimiters (default is { / }). Delimiters may be multi-character
+	// (e.g. '<<' and '>>') but must be non-empty and different from each other.
 	// Comment delimiters are derived: left_delim + '*' and '*' + right_delim
 	public function set_delimiters($left, $right) {
-		if (strlen($left) !== 1 || strlen($right) !== 1) {
-			throw new \InvalidArgumentException("Delimiters must be single characters");
+		if ($left === '' || $right === '') {
+			throw new \InvalidArgumentException("Delimiters must not be empty");
 		}
 
 		if ($left === $right) {

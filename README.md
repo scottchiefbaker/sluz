@@ -66,10 +66,12 @@ File: `tpls/script.stpl`
 
 By default Sluz uses `{` and `}` as delimiters. If your content
 frequently contains braces (e.g. CSS, JSON, JavaScript), you can
-switch to a different single-character pair:
+switch to a different pair. Delimiters can be one or more characters:
 
 ```php
 $s->set_delimiters('[', ']');
+// or
+$s->set_delimiters('<<', '>>');
 ```
 
 With the above, all template tags use `[` and `]`:
@@ -82,8 +84,9 @@ With the above, all template tags use `[` and `]`:
 [literal]{$name} is not parsed[/literal]
 ```
 
-**Constraints:** Both delimiters must be single characters and must
-not be the same character.
+**Constraints:** Both delimiters must be non-empty and must not be the
+same string. The closing delimiter ends a tag at its first occurrence, so
+avoid using it inside expressions (e.g. `<<$a >> 2>>` would end early).
 
 ## 🔒 Security
 
