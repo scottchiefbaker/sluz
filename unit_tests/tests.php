@@ -107,25 +107,35 @@ sluz_test('{$cust.first}'                            , 'Scott'      , 'Basic #5 
 sluz_test('{$array.1}'                               , 'two'        , 'Basic #6 - Array Lookup');
 
 // Dot-notation precedence: a flat key matching the whole name wins when it exists
-$dot_cases = [
-	[['a.b' => 0]     , '0'     , 'Dot #1 - Flat falsy 0 beats nested']     ,
-	[['a.b' => '']    , ''      , 'Dot #2 - Flat empty string beats nested'],
-	[['a.b' => false] , ''      , 'Dot #3 - Flat false beats nested']       ,
-	[['a.b' => null]  , ''      , 'Dot #4 - Flat null beats nested']        ,
-	[['a.b' => 'flat'], 'flat'  , 'Dot #5 - Flat truthy beats nested']      ,
-	[[]               , 'nested', 'Dot #6 - No flat key uses nested']       ,
-];
+$dot_flat_0 = new sluz();
+$dot_flat_0->in_unit_test = true;
+$dot_flat_0->assign(['a.b' => 0, 'a' => ['b' => 'nested']]);
+sluz_test('{$a.b}', '0', 'Dot #1 - Flat falsy 0 beats nested', $dot_flat_0);
 
-foreach ($dot_cases as [$vars, $expected, $name]) {
-	$dot_sluz = new sluz;
-	$dot_sluz->in_unit_test = true;
-	$dot_sluz->assign($vars + ['a' => ['b' => 'nested']]);
-	$sluz_saved = $sluz;
-	$sluz       = $dot_sluz;
+$dot_flat_empty = new sluz();
+$dot_flat_empty->in_unit_test = true;
+$dot_flat_empty->assign(['a.b' => '', 'a' => ['b' => 'nested']]);
+sluz_test('{$a.b}', '', 'Dot #2 - Flat empty string beats nested', $dot_flat_empty);
 
-	sluz_test('{$a.b}', $expected, $name);
-	$sluz = $sluz_saved;
-}
+$dot_flat_false = new sluz();
+$dot_flat_false->in_unit_test = true;
+$dot_flat_false->assign(['a.b' => false, 'a' => ['b' => 'nested']]);
+sluz_test('{$a.b}', '', 'Dot #3 - Flat false beats nested', $dot_flat_false);
+
+$dot_flat_null = new sluz();
+$dot_flat_null->in_unit_test = true;
+$dot_flat_null->assign(['a.b' => null, 'a' => ['b' => 'nested']]);
+sluz_test('{$a.b}', '', 'Dot #4 - Flat null beats nested', $dot_flat_null);
+
+$dot_flat_truthy = new sluz();
+$dot_flat_truthy->in_unit_test = true;
+$dot_flat_truthy->assign(['a.b' => 'flat', 'a' => ['b' => 'nested']]);
+sluz_test('{$a.b}', 'flat', 'Dot #5 - Flat truthy beats nested', $dot_flat_truthy);
+
+$dot_nested = new sluz();
+$dot_nested->in_unit_test = true;
+$dot_nested->assign(['a' => ['b' => 'nested']]);
+sluz_test('{$a.b}', 'nested', 'Dot #6 - No flat key uses nested', $dot_nested);
 
 sluz_test('{$array|count}'                           , '3'          , 'Basic #7 - PHP Modifier array');
 sluz_test('{$number + 3}'                            , '18'         , 'Basic #8 - Addition');
@@ -195,14 +205,15 @@ sluz_test('hello {'                               , 'hello ERROR-45821', 'Basic 
 sluz_test('{ foo '                                , 'ERROR-45821'      , 'Basic #70 - Leading block not disabled by trailing whitespace');
 
 // assign() key handling: bulk arrays keep integer keys, bad keys hard-fail
-$assign_sluz = new sluz();
-$assign_sluz->in_unit_test = true;
-$assign_sluz->assign([5 => 'five', 'k' => 'v']);
-sluz_test('{$5}{$k}', 'fivev', 'Assign #1 - Bulk assign keeps integer keys', $assign_sluz);
-$assign_sluz->assign(['k' => 'new']);
-sluz_test('{$k}', 'new', 'Assign #2 - Bulk assign overwrites on collision', $assign_sluz);
-sluz_test('{$5}', 'five', 'Assign #3 - Integer key survives a later bulk assign', $assign_sluz);
-sluz_test(strval($assign_sluz->assign(['x'], 'v')), 'ERROR-88201', 'Assign #4 - Non-scalar key reports error 88201');
+$sluz->assign([5 => 'five', 'assign_key' => 'v']);
+sluz_test('{$5}{$assign_key}', 'fivev', 'Assign #1 - Bulk assign keeps integer keys');
+
+$sluz->assign(['assign_key' => 'new']);
+sluz_test('{$assign_key}', 'new', 'Assign #2 - Bulk assign overwrites on collision');
+sluz_test('{$5}', 'five', 'Assign #3 - Integer key survives a later bulk assign');
+
+$bad_key_result = $sluz->assign(['x'], 'v');
+sluz_test(strval($bad_key_result), 'ERROR-88201', 'Assign #4 - Non-scalar key reports error 88201');
 
 // Default values must be quoted strings or numeric literals
 sluz_test('{$bogus_var|default:foo}'              , 'ERROR-31558' , 'Default #1 - Unquoted bare word (empty var)');
@@ -215,25 +226,23 @@ sluz_test('{$bogus_var|default:1.5}'              , '1.5'         , 'Default #8 
 sluz_test('{$bogus_var|default:"say \"hi\""}'     , 'say "hi"'    , 'Default #9 - Escaped quote inside double quotes');
 
 // Default applies only to null/missing/""; false, 0 are real values
-$def_sluz = new sluz();
-$def_sluz->in_unit_test = true;
-$def_sluz->assign([
-	'f' => false,
-	'n' => null,
-	'z' => 0,
-	'e' => '',
-	'x' => 'XV',
+$sluz->assign([
+	'def_f' => false,
+	'def_n' => null,
+	'def_z' => 0,
+	'def_e' => '',
+	'def_x' => 'XV',
 ]);
 
-sluz_test('{$f|default:"off"}'        , ''     , 'Default #10 - false is a real value, not replaced', $def_sluz);
-sluz_test('{$n|default:"none"}'       , 'none' , 'Default #11 - null uses the default', $def_sluz);
-sluz_test('{$z|default:"zero"}'       , '0'    , 'Default #12 - 0 is a real value, not replaced', $def_sluz);
-sluz_test('{$e|default:"empty"}'      , 'empty', 'Default #13 - empty string uses the default', $def_sluz);
-sluz_test('{$missing|default:"miss"}' , 'miss' , 'Default #14 - missing variable uses the default', $def_sluz);
-sluz_test('{$missing|default:"$x"}'   , 'XV'   , 'Default #15 - default interpolates a set variable', $def_sluz);
-sluz_test('{$missing|default:"<$x>"}' , '<XV>' , 'Default #16 - default interpolation inside literal text', $def_sluz);
-sluz_test('{$e|default:"$x"}'         , 'XV'   , 'Default #17 - interpolated default on empty string', $def_sluz);
-sluz_test('{$f|default:"$x"}'         , ''     , 'Default #18 - false still not replaced by interpolated default', $def_sluz);
+sluz_test('{$def_f|default:"off"}'        , ''     , 'Default #10 - false is a real value, not replaced');
+sluz_test('{$def_n|default:"none"}'       , 'none' , 'Default #11 - null uses the default');
+sluz_test('{$def_z|default:"zero"}'       , '0'    , 'Default #12 - 0 is a real value, not replaced');
+sluz_test('{$def_e|default:"empty"}'      , 'empty', 'Default #13 - empty string uses the default');
+sluz_test('{$missing|default:"miss"}'     , 'miss' , 'Default #14 - missing variable uses the default');
+sluz_test('{$missing|default:"$def_x"}'   , 'XV'   , 'Default #15 - default interpolates a set variable');
+sluz_test('{$missing|default:"<$def_x>"}' , '<XV>' , 'Default #16 - default interpolation inside literal text');
+sluz_test('{$def_e|default:"$def_x"}'     , 'XV'   , 'Default #17 - interpolated default on empty string');
+sluz_test('{$def_f|default:"$def_x"}'     , ''     , 'Default #18 - false still not replaced by interpolated default');
 
 
 // Escape modifier (XSS prevention)
@@ -270,8 +279,8 @@ sluz_auto_escape_test('{$x + 3}'                          , '3'                 
 sluz_auto_escape_test('{$array}'                          , 'Array'                                  , 'Auto Escape #9 - Array as scalar under auto-escape');
 sluz_auto_escape_test('{$empty_string|default:"<b>x</b>"}', '&lt;b&gt;x&lt;/b&gt;'                   , 'Auto Escape #10 - Default value is escaped');
 sluz_auto_escape_test('{$bogus_var|default:"<b>...</b>"}' , '&lt;b&gt;...&lt;/b&gt;'                 , 'Auto Escape #11 - Default escapes even when var empty');
-sluz_auto_escape_test('{$pad|str_pad:10,"raw"}'            , '&lt;b&gt;rawrawr'                      , 'Auto Escape #12 - Param containing raw does not opt out');
-sluz_auto_escape_test('{$xss|escape|strtoupper}'          , '&LT;SCRIPT&GT;ALERT(1)&LT;/SCRIPT&GT;' , 'Auto Escape #13 - No double-escape when chained after escape');
+sluz_auto_escape_test('{$pad|str_pad:10,"raw"}'           , '&lt;b&gt;rawrawr'                       , 'Auto Escape #12 - Param containing raw does not opt out');
+sluz_auto_escape_test('{$xss|escape|strtoupper}'          , '&LT;SCRIPT&GT;ALERT(1)&LT;/SCRIPT&GT;'  , 'Auto Escape #13 - No double-escape when chained after escape');
 
 // Safe mode tests (separate sluz instance with setSafeMode enabled).
 // Nothing is ever eval()'d and only the built-in modifiers (default, escape,
@@ -334,18 +343,18 @@ $sm_esc->setSafeMode(true);
 $sm_esc->setEscapeHtml(true);
 $sm_esc->assign('user_input', '<script>alert(1)</script>');
 
-sluz_test('{$user_input}'                                , '&lt;script&gt;alert(1)&lt;/script&gt;', 'Safe Mode #23 - Auto-escape still applies to plain vars', $sm_esc);
-sluz_test('{$user_input|escape}'                        , '&lt;script&gt;alert(1)&lt;/script&gt;', 'Safe Mode #24 - |escape allowed, no double-escape', $sm_esc);
+sluz_test('{$user_input}'       , '&lt;script&gt;alert(1)&lt;/script&gt;', 'Safe Mode #23 - Auto-escape still applies to plain vars', $sm_esc);
+sluz_test('{$user_input|escape}', '&lt;script&gt;alert(1)&lt;/script&gt;', 'Safe Mode #24 - |escape allowed, no double-escape', $sm_esc);
 
 // {include} in safe mode: paths must resolve inside the root (CWD here).
 // Absolute, traversal, and Windows-drive names are rejected outright —
 // before the file is ever read.
-sluz_test('{include file="/etc/hostname"}'           , 'ERROR-52893'      , 'Safe Mode #25 - Absolute include path rejected', $sm);
-sluz_test('{include file="../../../../etc/passwd"}'  , 'ERROR-52893'      , 'Safe Mode #26 - Traversal rejected', $sm);
-sluz_test('{include file="..\..\etc\passwd"}'         , 'ERROR-52893'      , 'Safe Mode #27 - Backslash traversal rejected', $sm);
-sluz_test("{include file='C:\\boot.ini'}"             , 'ERROR-52893'      , 'Safe Mode #28 - Windows drive path rejected', $sm);
-sluz_test("{include file='tpls/extra.stpl\0'}"        , 'ERROR-52893'      , 'Safe Mode #29 - Null byte rejected with no PHP diagnostic', $sm);
-sluz_test("{include file='tpls/loop.stpl'}"           , 'LOOP-ERROR-52894' , 'Safe Mode #30 - Circular include rejected', $sm);
+sluz_test('{include file="/etc/hostname"}'         , 'ERROR-52893'     , 'Safe Mode #25 - Absolute include path rejected'           , $sm);
+sluz_test('{include file="../../../../etc/passwd"}', 'ERROR-52893'     , 'Safe Mode #26 - Traversal rejected'                       , $sm);
+sluz_test('{include file="..\..\etc\passwd"}'      , 'ERROR-52893'     , 'Safe Mode #27 - Backslash traversal rejected'             , $sm);
+sluz_test("{include file='C:\\boot.ini'}"          , 'ERROR-52893'     , 'Safe Mode #28 - Windows drive path rejected'              , $sm);
+sluz_test("{include file='tpls/extra.stpl\0'}"     , 'ERROR-52893'     , 'Safe Mode #29 - Null byte rejected with no PHP diagnostic', $sm);
+sluz_test("{include file='tpls/loop.stpl'}"        , 'LOOP-ERROR-52894', 'Safe Mode #30 - Circular include rejected'                , $sm);
 
 // Symlink escape: a clean name inside the root pointing outside is caught
 // by realpath containment. Skipped silently where symlinks can't be made.
@@ -358,37 +367,37 @@ if (@symlink(dirname(__FILE__) . '/../sluz.class.php', $sm_link)) {
 // Built-in modifiers (escape, raw) are pure library functions — safe mode
 // lets them run. Everything else stays the placeholder, and a chain is
 // blocked as a whole if any link is not a built-in.
-sluz_test('{$first|escape}'                             , 'Scott'                                    , 'Safe Mode #32 - escape allowed', $sm);
-sluz_test('{$first|raw}'                                , 'Scott'                                    , 'Safe Mode #33 - raw allowed', $sm);
-sluz_test('{$first|escape:"url"}'                       , 'Scott'                                    , 'Safe Mode #34 - escape with literal param', $sm);
-sluz_test('{$first|escape:"bogus"}'                     , "Unknown escape type 'bogus' #65491"       , 'Safe Mode #35 - Unknown escape type reports normally', $sm);
-sluz_test('{$first|ESCAPE}'                             , 'Scott'                                    , 'Safe Mode #36 - Built-in name is case-insensitive', $sm);
-sluz_test('{$first|escape|raw}'                         , 'Scott'                                    , 'Safe Mode #37 - Chained built-ins run', $sm);
-sluz_test('{$first|raw|strtoupper}'                     , 'safe mode enabled'                        , 'Safe Mode #38 - Good link then blocked link', $sm);
-sluz_test('{$bogus_var|default:"$first"}'               , 'safe mode enabled'                        , 'Safe Mode #39 - Non-literal default degrades to placeholder', $sm);
-sluz_test('{$user_input|raw}'                           , '<script>alert(1)</script>'                , 'Safe Mode #40 - raw opts out of auto-escape', $sm_esc);
-sluz_test('{$bogus_var|default:"<b>x</b>"}'              , '&lt;b&gt;x&lt;/b&gt;'                      , 'Safe Mode #41 - default value is auto-escaped', $sm_esc);
+sluz_test('{$first|escape}'                , 'Scott'                             , 'Safe Mode #32 - escape allowed'                             , $sm);
+sluz_test('{$first|raw}'                   , 'Scott'                             , 'Safe Mode #33 - raw allowed'                                , $sm);
+sluz_test('{$first|escape:"url"}'          , 'Scott'                             , 'Safe Mode #34 - escape with literal param'                  , $sm);
+sluz_test('{$first|escape:"bogus"}'        , "Unknown escape type 'bogus' #65491", 'Safe Mode #35 - Unknown escape type reports normally'       , $sm);
+sluz_test('{$first|ESCAPE}'                , 'Scott'                             , 'Safe Mode #36 - Built-in name is case-insensitive'          , $sm);
+sluz_test('{$first|escape|raw}'            , 'Scott'                             , 'Safe Mode #37 - Chained built-ins run'                      , $sm);
+sluz_test('{$first|raw|strtoupper}'        , 'safe mode enabled'                 , 'Safe Mode #38 - Good link then blocked link'                , $sm);
+sluz_test('{$bogus_var|default:"$first"}'  , 'safe mode enabled'                 , 'Safe Mode #39 - Non-literal default degrades to placeholder', $sm);
+sluz_test('{$user_input|raw}'              , '<script>alert(1)</script>'         , 'Safe Mode #40 - raw opts out of auto-escape'                , $sm_esc);
+sluz_test('{$bogus_var|default:"<b>x</b>"}', '&lt;b&gt;x&lt;/b&gt;'              , 'Safe Mode #41 - default value is auto-escaped'              , $sm_esc);
 
 // User defined functions
-sluz_test('{$word|truncate:3}'                     , 'cRa'        , 'Custom function #1 - Modifier with param');
-sluz_test('{$last|truncate:4|truncate:2}'          , 'Ba'         , 'Custom function #2 - Two modifiers with params');
-sluz_test('{$y|join_comma}'                        , '2, 4, 6'    , 'Custom function #3 - Function with default param');
-sluz_test('{$y|join_comma:9}'                      , '29496'      , 'Custom function #4 - Function with integer param');
-sluz_test('{$y|join_comma:"*"}'                    , '2*4*6'      , 'Custom function #5 - Function with string param');
-sluz_test('{$y|join_comma:"|"}'                    , '2|4|6'      , 'Custom function #6 - Function with string param pipe');
-sluz_test('{$y|join_comma:","}'                    , '2,4,6'      , 'Custom function #7 - Function with string param pipe comma');
-sluz_test('{$y|join_comma:"\'"}'                   , "2'4'6"      , 'Custom function #8 - Function with string param pipe single quote');
-sluz_test('{$y|join_comma:"; "}'                   , "2; 4; 6"    , 'Custom function #9 - Function with string param and space');
-sluz_test("{\$y|join_comma:\"\t\"}"                , "2\t4\t6"    , 'Custom function #10 - Function with string param and tab');
-sluz_test('{$word|truncate:"abc"}'                 , 'ERROR-58200', 'Custom function #11 - TypeError in modifier');
-sluz_test('{$word|nonexistent_func}'               , 'ERROR-47204', 'Custom function #12 - Unknown modifier function');
-sluz_test('{$word|throws_exception}'               , 'ERROR-79134', 'Custom function #13 - Exception in modifier');
-sluz_test('{$word|throws_value_error}'             , 'ERROR-79134', 'Custom function #14 - ValueError (non-Exception Error) in modifier');
-sluz_test('{$y|join_comma:;}'                      , 'ERROR-31558', 'Custom function #15 - Invalid function param');
-sluz_test('{$y|join_comma:abc}'                    , 'ERROR-31558', 'Custom function #16 - Unquoted word param');
-sluz_test('{$y|join_comma:0}'                      , '20406'      , 'Custom function #17 - Unquoted zero param');
-sluz_test('{$y|join_comma:-1}'                     , '2-14-16'    , 'Custom function #18 - Unquoted negative int param');
-sluz_test('{$y|join_comma:1.5}'                    , '21.541.56'  , 'Custom function #19 - Unquoted float param');
+sluz_test('{$word|truncate:3}'           , 'cRa'        , 'Custom function #1 - Modifier with param');
+sluz_test('{$last|truncate:4|truncate:2}', 'Ba'         , 'Custom function #2 - Two modifiers with params');
+sluz_test('{$y|join_comma}'              , '2, 4, 6'    , 'Custom function #3 - Function with default param');
+sluz_test('{$y|join_comma:9}'            , '29496'      , 'Custom function #4 - Function with integer param');
+sluz_test('{$y|join_comma:"*"}'          , '2*4*6'      , 'Custom function #5 - Function with string param');
+sluz_test('{$y|join_comma:"|"}'          , '2|4|6'      , 'Custom function #6 - Function with string param pipe');
+sluz_test('{$y|join_comma:", "}'         , '2, 4, 6'    , 'Custom function #7 - Function with string param pipe comma');
+sluz_test('{$y|join_comma:"\'"}'         , "2'4'6"      , 'Custom function #8 - Function with string param pipe single quote');
+sluz_test('{$y|join_comma:"; "}'         , "2; 4; 6"    , 'Custom function #9 - Function with string param and space');
+sluz_test("{\$y|join_comma:\"\t\"}"      , "2\t4\t6"    , 'Custom function #10 - Function with string param and tab');
+sluz_test('{$word|truncate:"abc"}'       , 'ERROR-58200', 'Custom function #11 - TypeError in modifier');
+sluz_test('{$word|nonexistent_func}'     , 'ERROR-47204', 'Custom function #12 - Unknown modifier function');
+sluz_test('{$word|throws_exception}'     , 'ERROR-79134', 'Custom function #13 - Exception in modifier');
+sluz_test('{$word|throws_value_error}'   , 'ERROR-79134', 'Custom function #14 - ValueError (non-Exception Error) in modifier');
+sluz_test('{$y|join_comma:;}'            , 'ERROR-31558', 'Custom function #15 - Invalid function param');
+sluz_test('{$y|join_comma:abc}'          , 'ERROR-31558', 'Custom function #16 - Unquoted word param');
+sluz_test('{$y|join_comma:0}'            , '20406'      , 'Custom function #17 - Unquoted zero param');
+sluz_test('{$y|join_comma:-1}'           , '2-14-16'    , 'Custom function #18 - Unquoted negative int param');
+sluz_test('{$y|join_comma:1.5}'          , '21.541.56'  , 'Custom function #19 - Unquoted float param');
 
 // Bare functions must return a string
 sluz_test('{hello_world()}' , "Hello world", 'Function #1 - Hello world');
@@ -517,26 +526,23 @@ sluz_test('{foreach $array as $num }{$num}{/foreach}'                           
 // {foreach} over an object only ever sees PUBLIC properties (item 41).
 // A raw (array) cast used to expose private/protected values with
 // NUL-mangled keys; the conversion now drops those entries.
-$objviz = new sluz();
-$objviz->in_unit_test = true;
-$objviz->assign('wallet', new sluz_test_wallet());
-$objviz->assign('fly'   , (object)['live' => 'x', 'dyn' => 'y']);
+$sluz->assign('wallet', new sluz_test_wallet());
+$sluz->assign('fly'   , (object)['live' => 'x', 'dyn' => 'y']);
 
-sluz_test('{foreach $wallet as $k => $v}{$k}={$v};{/foreach}'                 , 'name=public;visible=ok;', 'Foreach #32 - Object exposes only public properties'     , $objviz);
-sluz_test('{foreach $wallet as $v}[{$v}]{/foreach}'                           , '[public][ok]'           , 'Foreach #33 - Private/protected values never iterate'    , $objviz);
-sluz_test('{foreach $wallet as $v}{$v}{if $__FOREACH_LAST}LAST{/if}{/foreach}', 'publicokLAST'           , 'Foreach #34 - FOREACH_LAST counts public properties only', $objviz);
-sluz_test('{foreach $fly as $k => $v}{$k}{$v}{/foreach}'                      , 'livexdyny'              , 'Foreach #35 - stdClass public props still iterate'       , $objviz);
-sluz_test('{$wallet.name}:{$wallet.pin}'                                      , 'public:'                , 'Foreach #36 - Dot lookup ignores private property'       , $objviz);
+sluz_test('{foreach $wallet as $k => $v}{$k}={$v};{/foreach}'                 , 'name=public;visible=ok;', 'Foreach #32 - Object exposes only public properties');
+sluz_test('{foreach $wallet as $v}[{$v}]{/foreach}'                           , '[public][ok]'           , 'Foreach #33 - Private/protected values never iterate');
+sluz_test('{foreach $wallet as $v}{$v}{if $__FOREACH_LAST}LAST{/if}{/foreach}', 'publicokLAST'           , 'Foreach #34 - FOREACH_LAST counts public properties only');
+sluz_test('{foreach $fly as $k => $v}{$k}{$v}{/foreach}'                      , 'livexdyny'              , 'Foreach #35 - stdClass public props still iterate');
+sluz_test('{$wallet.name}:{$wallet.pin}'                                      , 'public:'                , 'Foreach #36 - Dot lookup ignores private property');
 
 // Traversables (item 14): iterated via iterator_to_array(), keys preserved
-function sluz_test_gen() { yield 'a'; yield 'b'; }
+function sluz_test_gen()  { yield 'a'; yield 'b'; }
 function sluz_test_kgen() { yield 'k1' => 'x'; yield 'k2' => 'y'; }
-$trav = new sluz();
-$trav->in_unit_test = true;
-$trav->assign(['g' => sluz_test_gen(), 'kg' => sluz_test_kgen(), 'it' => new ArrayIterator(['p' => 1, 'q' => 2])]);
-sluz_test('{foreach $g as $v}<{$v}>{/foreach}'                  , '<a><b>', 'Foreach #37 - Generator values iterate', $trav);
-sluz_test('{foreach $kg as $k => $v}{$k}={$v};{/foreach}'        , 'k1=x;k2=y;', 'Foreach #38 - Generator keys preserved', $trav);
-sluz_test('{foreach $it as $k => $v}{$k}={$v};{/foreach}'        , 'p=1;q=2;', 'Foreach #39 - ArrayIterator keys preserved', $trav);
+$sluz->assign(['g' => sluz_test_gen(), 'kg' => sluz_test_kgen(), 'it' => new ArrayIterator(['p' => 1, 'q' => 2])]);
+
+sluz_test('{foreach $g as $v}<{$v}>{/foreach}'           , '<a><b>'    , 'Foreach #37 - Generator values iterate');
+sluz_test('{foreach $kg as $k => $v}{$k}={$v};{/foreach}', 'k1=x;k2=y;', 'Foreach #38 - Generator keys preserved');
+sluz_test('{foreach $it as $k => $v}{$k}={$v};{/foreach}', 'p=1;q=2;'  , 'Foreach #39 - ArrayIterator keys preserved');
 
 sluz_test('{$obj.a}:{$obj.b}', '1:2'        , 'Object #1 - Property lookup');
 sluz_test('{$obj}'           , 'ERROR-18933', 'Object #2 - Direct object output rejected');
@@ -888,22 +894,39 @@ sluz_test('{$first}', 'Scott', 'AltDelim #11 - Default delimiters restored');
 
 $sluz->set_delimiters('<<', '>>');
 
-sluz_test('<<$first>>'                                  , 'Scott'       , 'MultiDelim #1 - Basic variable');
-sluz_test('<<$animal|strtoupper>>'                      , 'KITTEN'      , 'MultiDelim #2 - Modifier');
-sluz_test('<<if $debug>>DEBUG<</if>>'                   , 'DEBUG'       , 'MultiDelim #3 - If block');
-sluz_test('<<if !$debug>>NOPE<<elseif $debug>>YES<<else>>NO<</if>>', 'YES', 'MultiDelim #4 - If/elseif/else');
-sluz_test('<<foreach $array as $i>><<$i>><</foreach>>'  , 'onetwothree' , 'MultiDelim #5 - Foreach');
-sluz_test('<<* comment *>>'                             , ''            , 'MultiDelim #6 - Comment');
-sluz_test('<<literal>>{$first}<</literal>>'             , '{$first}'    , 'MultiDelim #7 - Literal');
-sluz_test(['<<$a>><<$b>><<$c>>']                        , 3             , 'MultiDelim #8 - Block counting');
-sluz_test('<<$first>><<$first>>'                        , 'ScottScott'  , 'MultiDelim #9 - Adjacent blocks');
-sluz_test('1 < 2 { x } <<$first>>'                      , '1 < 2 { x } Scott', 'MultiDelim #10 - Single-char text is not a delimiter');
-sluz_test('<<$first'                                    , 'ERROR-45821' , 'MultiDelim #11 - Unclosed tag');
+sluz_test('<<$first>>'                                             , 'Scott'            , 'MultiDelim #1 - Basic variable');
+sluz_test('<<$animal|strtoupper>>'                                 , 'KITTEN'           , 'MultiDelim #2 - Modifier');
+sluz_test('<<if $debug>>DEBUG<</if>>'                              , 'DEBUG'            , 'MultiDelim #3 - If block');
+sluz_test('<<if !$debug>>NOPE<<elseif $debug>>YES<<else>>NO<</if>>', 'YES'              , 'MultiDelim #4 - If/elseif/else');
+sluz_test('<<foreach $array as $i>><<$i>><</foreach>>'             , 'onetwothree'      , 'MultiDelim #5 - Foreach');
+sluz_test('<<* comment *>>'                                        , ''                 , 'MultiDelim #6 - Comment');
+sluz_test('<<literal>>{$first}<</literal>>'                        , '{$first}'         , 'MultiDelim #7 - Literal');
+sluz_test(['<<$a>><<$b>><<$c>>']                                   , 3                  , 'MultiDelim #8 - Block counting');
+sluz_test('<<$first>><<$first>>'                                   , 'ScottScott'       , 'MultiDelim #9 - Adjacent blocks');
+sluz_test('1 < 2 { x } <<$first>>'                                 , '1 < 2 { x } Scott', 'MultiDelim #10 - Single-char text is not a delimiter');
+sluz_test('<<$first'                                               , 'ERROR-45821'      , 'MultiDelim #11 - Unclosed tag');
+
+// Restore default delimiters
+$sluz->set_delimiters('{', '}');
+sluz_test('{$first}', 'Scott', 'MultiDelim #12 - Default delimiters restored');
+
+$sluz->set_delimiters('{%', '%}');
+
+sluz_test('{%$first%}'                                  , 'Scott'       , 'MultiDelim #13 - Basic variable with {% %}');
+sluz_test('{%$animal|strtoupper%}'                      , 'KITTEN'      , 'MultiDelim #14 - Modifier with {% %}');
+sluz_test('{%if $debug%}DEBUG{%/if%}'                   , 'DEBUG'       , 'MultiDelim #15 - If block with {% %}');
+sluz_test('{%if !$debug%}NOPE{%else%}YES{%/if%}'        , 'YES'         , 'MultiDelim #16 - If/else with {% %}');
+sluz_test('{%foreach $array as $i%}{%$i%}{%/foreach%}'  , 'onetwothree' , 'MultiDelim #17 - Foreach with {% %}');
+sluz_test('{%* comment *%}'                             , ''            , 'MultiDelim #18 - Comment with {% %}');
+sluz_test('{%literal%}{%$first%}{%/literal%}'           , '{%$first%}'  , 'MultiDelim #19 - Literal with {% %}');
+sluz_test('{$first}'                                    , '{$first}'    , 'MultiDelim #20 - Default-style braces are plain text under {% %}');
+sluz_test('{%$first%} {$first}'                         , 'Scott {$first}', 'MultiDelim #21 - Mixed: block plus plain braces');
+sluz_test('{%$first'                                    , 'ERROR-45821' , 'MultiDelim #22 - Unclosed tag with {% %}');
 
 // Restore default delimiters
 $sluz->set_delimiters('{', '}');
 
-sluz_test('{$first}', 'Scott', 'MultiDelim #12 - Default delimiters restored');
+sluz_test('{$first}', 'Scott', 'MultiDelim #23 - Default delimiters restored after {% %}');
 
 // set_delimiters() must reject invalid arguments (throws, not error_out).
 // Unsafe characters: alphanumeric/'_' (matched in prose by the scanner),
