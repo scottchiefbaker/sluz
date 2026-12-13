@@ -956,7 +956,7 @@ $delim_cases = [
 $delim_idx = 11; // AltDelim #11 was the last named test above
 foreach ($delim_cases as $args) {
 	$delim_idx++;
-	$dname = "AltDelim #$delim_idx - set_delimiters rejects " . delim_label($args[0]) . ', ' . delim_label($args[1]);
+	$dname = "AltDelim #$delim_idx - " . delim_label($args[0]) . ', ' . delim_label($args[1]) . ' is rejected by set_delimiters';
 	if (!empty($filter) && !preg_match("/$filter/i", $dname)) { continue; }
 	try {
 		$sluz->set_delimiters($args[0], $args[1]);
@@ -982,12 +982,12 @@ foreach ($delim_cases as $args) {
 // TypeError, and not a strlen(null) deprecation — the suite's global
 // error handler would record that as a diagnostic failure).
 $delim_type_cases = [
-	[null, '}', 'null left'], ['{', null, 'null right'],
-	[1, 2, 'ints'], [[], '}', 'array left'],
+	[null, '}', 'null, "}"'], ['{', null, '"{", null'],
+	[1, 2, '1, 2'], [[], '}', 'array, "}"'],
 ];
 foreach ($delim_type_cases as [$dl, $dr, $dlabel]) {
 	$delim_idx++;
-	$dname = "AltDelim #$delim_idx - set_delimiters rejects $dlabel";
+	$dname = "AltDelim #$delim_idx - $dlabel is rejected by set_delimiters";
 	if (!empty($filter) && !preg_match("/$filter/i", $dname)) { continue; }
 	try {
 		$sluz->set_delimiters($dl, $dr);
@@ -1392,7 +1392,7 @@ class sluz_test_wallet {
 
 // Show a delimiter argument with control characters as visible escapes (tab -> \t)
 function delim_label($value) {
-	return "'" . addcslashes((string) $value, "\0..\37\177'\\") . "'";
+	return '"' . addcslashes((string) $value, "\0..\37\177\"\\") . '"';
 }
 
 // This is just to test user functions/modifiers
