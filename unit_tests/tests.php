@@ -944,7 +944,7 @@ $delim_cases = [
 $delim_idx = 11; // AltDelim #11 was the last named test above
 foreach ($delim_cases as $args) {
 	$delim_idx++;
-	$dname = "AltDelim #$delim_idx - set_delimiters rejects " . implode(', ', $args);
+	$dname = "AltDelim #$delim_idx - set_delimiters rejects " . delim_label($args[0]) . ', ' . delim_label($args[1]);
 	if (!empty($filter) && !preg_match("/$filter/i", $dname)) { continue; }
 	try {
 		$sluz->set_delimiters($args[0], $args[1]);
@@ -1376,6 +1376,11 @@ class sluz_test_wallet {
 	private   $pin     = '4321';
 	protected $balance = '999999';
 	public    $visible = 'ok';
+}
+
+// Show a delimiter argument with control characters as visible escapes (tab -> \t)
+function delim_label($value) {
+	return "'" . addcslashes((string) $value, "\0..\37\177'\\") . "'";
 }
 
 // This is just to test user functions/modifiers
