@@ -42,16 +42,28 @@ if (in_array('--simple', $argv ?? [])) {
 	$simple = 1;
 }
 
-// Check if there is a filter at the command line
-$filter = $argv[1] ?? $_GET['filter'] ?? "";
+// Check if there is a filter at the command line: `php tests.php Name`,
+// `php tests.php --filter Name`, `--filter=Name`, `-f Name`, or `-fName`
+$filter = $_GET['filter'] ?? "";
+$args   = array_slice($argv ?? [], 1);
+foreach ($args as $i => $arg) {
+	if ($arg === '--filter' || $arg === '-f') {
+		$filter = $args[$i + 1] ?? "";
+		break;
+	} elseif (str_starts_with($arg, '--filter=')) {
+		$filter = substr($arg, strlen('--filter='));
+		break;
+	} elseif (str_starts_with($arg, '-f') && !str_starts_with($arg, '--')) {
+		$filter = substr($arg, 2);
+		break;
+	} elseif (!str_starts_with($arg, '-')) {
+		$filter = $arg;
+		break;
+	}
+}
 
 // HTML only: show failed tests and the summary (query string `simple=1`)
 $html_simple = !empty($_GET['simple']);
-
-// If we passed `--simple` we don't want to set that as the filter
-if (str_starts_with($filter, '--')) {
-	$filter = '';
-}
 
 // Test counters
 $pass_count = 0;
